@@ -1,5 +1,5 @@
 const Sound = (() => {
-  let ctx,master,music,voice,release,enabled=true,volume=.28;
+  let ctx,master,music,voice,release,enabled=true,volume=.36;
   const replacements={}; // e.g. {paper: 'assets/sfx/paper.wav', bgm: 'assets/bgm.wav'}
   const clips={};
   const voices=new Audio();
@@ -9,6 +9,23 @@ const Sound = (() => {
   const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||
     (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   let player,sessionOwned=false;
+  const mobileMix=location.protocol==='https:'&&(appleMobile||navigator.maxTouchPoints>0);
+  const voiceData=new Map();
+  let speech,voiceToken=0;
+  function loadVoice(id){
+    if(!voiceData.has(id)){
+      const data=fetch('assets/voice/'+id+'.wav').then(r=>{
+        if(!r.ok)throw Error(r.status);
+        return r.arrayBuffer();
+      }).catch(()=>{voiceData.delete(id);return null});
+      voiceData.set(id,data);
+    }
+    return voiceData.get(id);
+  }
+  if(mobileMix){
+    loadVoice('detective_title_01');
+    loadVoice('librarian_reveal_01');
+  }
   function mediaSession(active){
     // Put the synth on the same media channel as the spoken WAVs on iOS.
     if(!appleMobile||!navigator.audioSession)return false;
@@ -40,7 +57,7 @@ const Sound = (() => {
   function resume(){
     if(!ctx||!enabled||document.hidden)return;
     if(!sessionOwned&&!player)mediaSession(true);
-    if(ctx.state==='suspended'||ctx.state==='interrupted'){
+    if(ctx.state!=='running'&&ctx.state!=='closed'){
       ctx.resume().catch(()=>{});
     }
     if(player?.paused){
@@ -57,7 +74,7 @@ const Sound = (() => {
     if(!enabled||!Context||document.hidden)return;
     if(!ctx){
       mediaSession(true);
-      ctx=new Context();
+      ctx=new Context({latencyHint:'interactive'});
       master=ctx.createGain();master.gain.value=.85;
       connectOutput();
       music=ctx.createGain();music.gain.value=volume;music.connect(master);
@@ -80,10 +97,9 @@ const Sound = (() => {
     [72,71,72,74,72],[71,69,71,72,71],[69,71,69,67,66],[67]
   ];
   const bass=[43,47,48,47,45,43,50,38,43,47,48,47,45,43,50,43];
-  function minuet(finale){
+  function renderMinuet(finale){
     const beat=finale?.29:.475, rate=24000;
-    const data=ctx.createBuffer(1,Math.round(rate*beat*(finale?7:48)),rate);
-    const samples=data.getChannelData(0);
+    const samples=new Float32Array(Math.round(rate*beat*(finale?7:48)));
     function pluck(time,note,gain){
       const step=2*Math.PI*440*2**((note-69)/12)/rate;
       for(let i=0,k=Math.floor(time*rate);i<rate*1.3&&k<samples.length;i++,k++){
@@ -99,7 +115,16 @@ const Sound = (() => {
         pluck(t,n,.26);if(finale)pluck(t,n+12,.105);
       });
     });
-    return data;
+    return samples;
+  }
+  // Render ahead of the first gesture. No context, playback or permission is
+  // requested until a real user action.
+  const backing=renderMinuet(false);
+  function minuet(finale){
+    const samples=finale?renderMinuet(true):backing;
+    const buffer=ctx.createBuffer(1,samples.length,24000);
+    buffer.getChannelData(0).set(samples);
+    return buffer;
   }
   let bg;
   function loop(){
@@ -113,7 +138,7 @@ const Sound = (() => {
     const b=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*time),ctx.sampleRate);
     const raw=b.getChannelData(0);
     for(let i=0;i<raw.length;i++)raw[i]=Math.random()*2-1;
-    const start=ctx.currentTime+delay;
+    const start=ctx.currentTime+delay+.025;
     const source=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),env=ctx.createGain();
     source.buffer=b;filter.type='bandpass';filter.Q.value=q;
     filter.frequency.setValueAtTime(freq,start);filter.frequency.exponentialRampToValueAtTime(end,start+time);
@@ -122,7 +147,7 @@ const Sound = (() => {
     source.connect(filter).connect(env).connect(master);source.start(start);
   }
   function impact(freq,end,time,gain,delay=0){
-    const o=ctx.createOscillator(),env=ctx.createGain(),start=ctx.currentTime+delay;
+    const o=ctx.createOscillator(),env=ctx.createGain(),start=ctx.currentTime+delay+.025;
     o.frequency.setValueAtTime(freq,start);o.frequency.exponentialRampToValueAtTime(end,start+time*.75);
     env.gain.setValueAtTime(.001,start);env.gain.linearRampToValueAtTime(gain,start+.004);
     env.gain.exponentialRampToValueAtTime(.0001,start+time);
@@ -151,15 +176,36 @@ const Sound = (() => {
     }
   }
   function stop(){
+    voiceToken++;
+    if(speech){speech.stop();speech.disconnect();speech=null}
     voice=null;voices.pause();clearTimeout(release);
   }
-  function speak(id){
-    stop();if(!enabled||!ctx||document.hidden)return;
+  async function speak(id){
+    stop();if(!enabled||document.hidden)return;
     const cue=typeof cues==='undefined'?null:cues[id];
     voice=id;
+    const token=voiceToken;
+    const start=cue?.[0]||0;
+    // Keep speech, effects and music on one output on mobile. Starting a
+    // separate media player during the first tap can interrupt the synth.
+    if(mobileMix&&ctx){
+      try{
+        const bytes=await loadVoice(id);
+        if(token!==voiceToken)return;
+        if(bytes){
+          const buffer=await ctx.decodeAudioData(bytes.slice(0));
+          if(token!==voiceToken)return;
+          if(ctx.state!=='running')resume();
+          speech=ctx.createBufferSource();
+          speech.buffer=buffer;speech.connect(master);
+          speech.start(0,start,(cue?.[1]||buffer.duration)-start);
+          return;
+        }
+      }catch{ /* Use the native WAV player if decoding is unavailable. */ }
+      if(token!==voiceToken)return;
+    }
     voices.src='assets/voice/'+id+'.wav';
     voices.playbackRate=1;
-    const start=cue?.[0]||0;
     voices.onloadedmetadata=()=>{if(voice===id&&start)voices.currentTime=start};
     function play(){voices.play().then(()=>{
       if(voice===id&&cue)release=setTimeout(stop,1000*(cue[1]-start)/voices.playbackRate+85);
@@ -177,10 +223,16 @@ const Sound = (() => {
     if(ctx)master.gain.setTargetAtTime(enabled?.85:0,ctx.currentTime,.012);
     fx('touch');return enabled;
   }
-  // A touch starting a drag may not be an activation until touchend.
-  for(const event of ['touchend','pointerup','click','keydown']){
-    document.addEventListener(event,resume,{capture:true,passive:true});
+  // A press is not a playback gesture on all touch browsers. Create or
+  // resume the context synchronously inside a release, before game handlers.
+  function activate(event){
+    if(!event.isTrusted||event.target.closest?.('#sound,a'))return;
+    unlock();
   }
+  for(const event of ['touchend','pointerup','click']){
+    document.addEventListener(event,activate,{capture:true,passive:true});
+  }
+  document.addEventListener('keydown',resume,{capture:true});
   function suspend(){
     stop();player?.pause();ctx?.suspend().catch(()=>{});mediaSession(false);
   }

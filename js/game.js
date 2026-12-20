@@ -74,7 +74,7 @@
     Book.choose(serial-1);Book.draw(ratio);
     if(serial===1)exchange('detective_title_01','librarian_title_01',1,1,false);
     else {
-      Sound.fade(.28);Sound.fx('retry');setTimeout(()=>Sound.fx('desk'),175);
+      Sound.fade(.36);Sound.fx('retry');setTimeout(()=>Sound.fx('desk'),175);
       exchange(randomLine(serial%3?'detective_challenge':'detective_retry'),
         randomLine(serial%2?'librarian_retry':'librarian_title'),pick([0,1,2]),pick([0,1,2]));
     }
@@ -112,8 +112,10 @@
     const grip=(x<48||x>402)&&Math.abs(y-Book.front-ratio*Book.H)<31;
     const first=firstTouch;
     $('hint').lastChild.textContent=' 三角マーカーを上下に動かして微調整！';
-    engage();edge.setPointerCapture(e.pointerId);
-    drag={id:e.pointerId,grip,y,ratio,first};
+    const defer=first&&e.pointerType==='touch';
+    if(!defer)engage();
+    edge.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,grip,y,ratio,first,defer};
     if(!grip)select((y-Book.front)/Book.H);
   };
   function move(e){
@@ -125,8 +127,8 @@
   edge.onpointermove=move;
   edge.onpointerup=e=>{
     if(drag?.id!==e.pointerId)return;
+    if(drag.defer)engage();
     move(e);
-    Sound.unlock();
     if(!drag.first&&!spoken)comment();
     else if(drag.moved&&!spoken){
       clearTimeout(afterSpeech);
@@ -190,7 +192,7 @@
   }
   function open(){
     change('opening');drag=null;clearTimeout(afterSpeech);
-    Sound.unlock();Sound.stop();Sound.fx('lock');Sound.fade(0);
+    Sound.unlock();Sound.stop();Sound.fx('lock');
     result=Rules.open(round,ratio);
     const {lift,spread,focus,pop,verdict:finish}=Rules.settings.timing;
     const startTime=performance.now(), speed=serial===1?1:.88;
@@ -202,6 +204,7 @@
     say(lib,2,!detectiveOnly);
     const cueAt=duo?duration(lib)/speed:detectiveOnly?Math.max(170,finish-duration(det)/speed-150):spread-120;
     const events=[
+      [serial===1?lift+420:lift,()=>Sound.fade(0)],
       [lift,()=>Sound.fx('paper')],
       [cueAt,()=>say(det,2,duo||detectiveOnly)],
       [spread,()=>{Sound.fx('desk');Sound.fx('zoom')}],

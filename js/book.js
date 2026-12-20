@@ -198,18 +198,54 @@ const Book = (() => {
     }
     g.fillStyle='#ffffff50';g.fillRect(3,1,378,1);g.restore();
   }
-  function stack(y0,y1,a,b){
+  function stack(y0,y1,a,b,flat){
     if(b-a<.0001)return;
+    // The closed block has a hollow fore-edge. Straighten the cut edge as
+    // the pages separate, meeting the exposed face without a transparent seam.
+    if(flat>0){
+      g.save();g.globalAlpha=flat;
+      g.fillStyle='#e1c598';g.fillRect(-board+4,y0,paperWidth-4,y1-y0);
+      g.restore();
+    }
     g.drawImage(paper,0,a*paper.height,paper.width,(b-a)*paper.height,-board,y0,paperWidth,y1-y0);
   }
-  function leaf(side,length,count,focus){
-    if(length<.1)return;
-    g.save();g.rotate(Math.PI/2);g.scale(side,1);
-    box(g,0,-192,length+10,384,6,theme[0],'#0b2146',2);
-    box(g,0,-188,length+6,376,4,null,'#ebc065',1.5);
-    for(let i=5;i>0;--i)box(g,0,-183-i*.6,length+i,366+i*1.2,2,i%2?'#d1ad81':'#f8e8ce');
+  function foreEdge(x,y,depth,dx,dy,ratio,boardX,boardY,alpha){
+    // Extrude the far end of the rotating stack along the spine. Its
+    // thickness is the exact same vector as on the front cut of the book.
+    if(alpha<=0||boardX<.001)return;
+    g.save();
+    g.translate(x,y);
+    g.globalAlpha=alpha;
+    if(ratio>0){
+      g.save();
+      g.transform(0,-depth,-dx,-dy,dx,dy);
+      g.fillStyle='#f1dbac';g.fillRect(0,0,1,1);
+      g.drawImage(paper,30,0,paper.width-60,paper.height*ratio,0,0,1,1);
+      wash(g,1,1,[[0,'#703b1d59'],[.13,'#81411921'],[.63,'#fffde62e'],[1,'#9c642c2b']]);
+      wash(g,1,1,[[0,'#45200e99'],[.08,'#73360924'],[.91,'#ffffff22'],[1,'#9b632955']],true);
+      g.restore();
+    }
+    // The board protrudes past the paper. Its short edge faces the camera
+    // even when the decorated surface becomes exactly edge-on.
+    g.transform(boardX,boardY,0,depth,dx-boardX,dy-boardY-depth);
+    wash(g,1,1,[[0,theme[2]],[.34,theme[1]],[.68,theme[0]],[1,'#061931']]);
     g.restore();
-    g.save();g.rotate(Math.PI/2);g.scale(length/D,1);
+  }
+  function boardFace(side,length,depth,offsetX,offsetY,rise,reveal){
+    if(reveal<=0)return;
+    g.save();g.translate(offsetX,offsetY-depth/2);
+    g.transform(side,-rise/length,0,depth/W,0,0);
+    // Only expose the overhang as the viewpoint moves above the open book.
+    const extra=10*reveal;
+    g.globalAlpha=smooth(reveal/.22);
+    box(g,0,-W/2-extra,length+extra,W+2*extra,5,theme[0],'#0b2146',1.5);
+    box(g,0,-W/2-extra*.62,length+extra*.62,W+extra*1.24,3,null,'#ebc065',1);
+    g.restore();
+  }
+  function leaf(side,length,count,focus){
+    // The printed sheet sits on the paper, never on another cover.
+    if(length<.1)return;
+    g.save();g.scale(length/D,1);
     g.translate(side<0?-D:0,-W/2);
     g.drawImage(pages[side<0?0:1],0,0,D,W);
     if(focus>0){
@@ -242,64 +278,129 @@ const Book = (() => {
     }
     g.restore();
   }
-  function draw(ratio,t=-1,result={},reduced=false){
-    const {lift,spread,focus,verdict}=Rules.settings.timing;
-    const open=smooth((t-lift)/(spread-lift)), retreat=smooth((t-verdict+270)/405);
-    const move=smooth((t-spread+110)/(focus-spread+180))*(1-retreat);
-    const tilt=angle+open*1.16+move*.21;
-    const turn=open*Math.PI;
-    const s=Math.sin(tilt),c=Math.cos(tilt);
-    const lip=Math.sin(tilt-turn), face=Math.cos(tilt-turn);
-    const thick=thickness*(1-.83*open);
-    const a=ratio*thick, b=thick-a;
-    const approach=smooth(t/lift)*(1-open);
-    const scale=1+.12*approach-.22*open-.30*Math.sin(turn)+(reduced?.08:.54)*move;
-    const cy=mix(474,462,open)+retreat*4-move*(reduced?34:130);
+  // The projected spine runs from (0,0) to (0,-depth). Both page blocks
+  // share that line. Only the top block rotates about it.
+  function draw(ratio,t=-1,resultPage={},reduced=false){
+    const {lift,spread,focus:reveal,verdict}=Rules.settings.timing;
+    const phase=smooth((t-lift)/(spread-lift)), retreat=smooth((t-verdict+270)/405);
+    const move=smooth((t-spread+110)/(reveal-spread+180))*(1-retreat);
+    const cy=mix(474,462,phase)+retreat*4-move*(reduced?34:130);
+    const focus=smooth((t-reveal)/130);
     g.clearRect(0,0,450,800);
-    g.save();g.translate(225,cy);
-    g.scale(scale,scale);
-    g.rotate(-Math.PI/2*open);
-    // Track the hinge as the view rolls from the fore-edge to overhead.
-    const base=D*s, roof=D*lip;
-    const upper=roof-a*Math.max(0,face),lower=base+b*c;
-    const offset=front+H/2-474;
-    const spine=offset*(1-open)-(upper+lower)/2;
-    g.translate(0,spine);
-    if(open<1){
-      g.save();g.translate(0,base+b*c+11);g.scale(1,.1);
+    const turn=Math.PI*phase;
+    const cos=Math.cos(turn), sin=Math.sin(turn);
+    const view=smooth(phase);
+    const tilt=angle+1.16*view+.21*move;
+    const foreshorten=Math.cos(tilt);
+    const depth=mix(D,W,view)*Math.sin(tilt);
+    const width=mix(paperWidth,D,view);
+    const thick=thickness*(1-.83*view);
+    const a=ratio*thick,b=(1-ratio)*thick;
+    const rise=width*sin*foreshorten;
+    const dx=-a*sin,dy=-a*cos*foreshorten;
+    const bottom=b*foreshorten;
+    const leftExtent=-dx+width*Math.max(0,-cos);
+    const span=width+leftExtent;
+    const scale=Math.min(mix(1+.12*smooth(t/lift),.78,view),425/(span+20),407/(depth+rise+bottom+Math.max(0,-dy)+22))
+      +(reduced?.08:.54)*move;
+    const centerY=(depth+rise+Math.max(0,-dy)-bottom)/2;
+    const centerX=mix(192-width/2,0,view)+(width-leftExtent)/2;
+    g.save();g.translate(225,cy);g.scale(scale,scale);
+    g.translate(-centerX,centerY+(front+H/2-474-D*Math.sin(angle)/2)*(1-view));
+    const fade=smooth(phase/.16);
+    const rimHeight=mix(1,.26,view);
+
+    if(phase<.5){
+      g.save();g.globalAlpha=1-smooth(phase*2);
+      g.translate(192,bottom+11);g.scale(1,.1);
       const sh=g.createRadialGradient(0,0,10,0,0,215);
       sh.addColorStop(0,'#18355776');sh.addColorStop(1,'#18355700');
       g.fillStyle=sh;g.fillRect(-220,-220,440,440);g.restore();
     }
-    if(open<.85)rim(base+b*c-1,open);
-    stack(base,base+b*c,ratio,1);
-    if(open>.0001)leaf(1,base,result.right,smooth((t-focus)/130));
-    if(face>0){
-      stack(upper,roof,0,ratio);
-      rim(upper-12,open);
+    // Fill the small wedge of endpaper between the two sections at the joint.
+    if(phase>0&&phase<.94){
+      g.save();g.globalAlpha=fade*(1-smooth((phase-.74)/.2));
+      g.beginPath();g.moveTo(dx,dy);g.lineTo(dx+14*cos,dy-14*sin*foreshorten);
+      g.lineTo(14,0);g.lineTo(14,bottom);g.lineTo(0,bottom);g.closePath();
+      g.fillStyle=theme[2];g.fill();g.restore();
     }
-    if(lip>0){
-      const edge=roof-a*face;
-      const inset=15*(1-smooth(open/.14));
-      g.save();g.translate(0,edge-10);
+    // Draw the blue boards underneath their paper stacks, not on each leaf.
+    const revealBoard=smooth((phase-.72)/.28);
+    boardFace(1,width,depth,0,bottom,0,revealBoard);
+    // Lower block and back board remain horizontal.
+    g.save();g.scale(width/paperWidth,1);g.translate(board,0);
+    g.save();g.translate(0,bottom-1);g.scale(1,rimHeight);rim(0,fade);g.restore();
+    stack(0,bottom,ratio,1,fade);
+    g.restore();
+    g.save();g.translate(0,-depth/2);g.scale(1,depth/W);
+    if(phase>0){g.globalAlpha=smooth(phase/.045);leaf(1,width,resultPage.right,focus)}
+    g.restore();
+
+    // Shadow of the turning block retreats to the gutter.
+    const shadowWidth=width*(.12+.88*Math.max(0,cos));
+    g.save();g.globalAlpha=(1-view)*.48;
+    g.translate(0,-depth);
+    wash(g,shadowWidth,depth,[[0,'#381a0a'],[.8,'#47251088'],[1,'#47251000']]);
+    g.restore();
+
+    if(cos<0){
+      boardFace(-1,-width*cos,depth,dx,dy,rise,revealBoard);
+    }
+    foreEdge(width*cos,-rise,depth,dx,dy,ratio,
+      10*rimHeight*sin,10*rimHeight*cos*foreshorten,fade);
+    // Align the front edge with the projected thickness vector. At 90°
+    // the top board is edge-on, with the page edges still visible.
+    const sx=width/paperWidth;
+    g.save();
+    g.transform(sx*cos,-rise/paperWidth,sin,cos*foreshorten,0,0);
+    g.translate(board,0);
+    stack(-a,0,0,ratio,fade);
+    g.save();g.translate(0,-a);g.scale(1,rimHeight);
+    rim(-12,fade);g.restore();
+    g.restore();
+
+    if(cos>0){
+      // The top cover recedes from the viewer, tethered to the left hinge.
+      const boardThickness=10*rimHeight;
+      g.save();g.translate(dx-boardThickness*sin,dy-boardThickness*cos*foreshorten);
+      g.transform(sx*cos,-rise/paperWidth,0,1,0,0);
+      const inset=15*(1-fade);
       for(let i=0;i<128;i++){
-        const w=384-(1-i/128)*47*(1-open);
-        g.drawImage(lid,0,i*6,lid.width,6,-w/2+inset,(i/128-1)*roof,w-inset,roof/128+.45);
+        const margin=(1-i/128)*23.5*(1-fade);
+        g.drawImage(lid,0,i*6,lid.width,6,margin+inset,(i/128-1)*depth,
+          384-margin*2-inset,depth/128+.45);
       }
       g.restore();
     }else{
-      leaf(-1,-roof,result.left,smooth((t-focus)/130));
+      g.save();g.translate(0,-depth/2);
+      g.transform(-cos,rise/width,0,depth/W,0,0);
+      leaf(-1,width,resultPage.left,focus);
+      g.restore();
     }
-    if(open<.74)binding(upper,lower,open);
-    if(open>.4){
-      // The bound ends of the spine remain visible at both ends of the gutter.
-      g.save();g.globalAlpha=smooth((open-.4)/.4);
-      for(const end of [-1,1]){
-        g.save();g.scale(end,1);
-        box(g,182,-16,13,32,4,theme[2],'#122449',1);
-        box(g,183,-14,9,28,3,theme[1],theme[3],1);
-        box(g,184,-10,2,20,1,theme[3]);
-        g.restore();
+    // Follow the outer ends of both boards without shearing the spine
+    // when the top board passes through the vertical position.
+    if(phase<.34){
+      g.save();
+      const h=bottom-dy;
+      g.transform(1,0,-dx/h,1,dx,dy);
+      g.translate(board,0);
+      binding(0,h,phase*2.2);
+      g.restore();
+    }
+    if(phase>0&&phase<.92){
+      g.save();g.lineCap='round';g.lineJoin='round';
+      g.globalAlpha=smooth((phase-.16)/.15)*(1-smooth((phase-.7)/.22));
+      g.beginPath();g.moveTo(dx,dy);g.lineTo(0,0);g.lineTo(0,bottom);
+      g.lineWidth=10*rimHeight;g.strokeStyle=theme[2];g.stroke();
+      g.lineWidth=5*rimHeight;g.strokeStyle=theme[1];g.stroke();
+      g.restore();
+    }
+    if(revealBoard>0){
+      g.save();g.globalAlpha=revealBoard;
+      for(const edge of [-depth,0]){
+        const y=edge?edge-6:edge+6;
+        box(g,-16,y-6,32,12,4,theme[2],'#122449',1);
+        box(g,-14,y-4,28,8,3,theme[1],theme[3]);
       }
       g.restore();
     }
