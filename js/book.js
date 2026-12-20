@@ -333,14 +333,16 @@ const Book = (() => {
     stack(0,bottom,ratio,1,fade);
     g.restore();
     g.save();g.translate(0,-depth/2);g.scale(1,depth/W);
-    if(phase>0){g.globalAlpha=smooth(phase/.045);leaf(1,width,resultPage.right,focus)}
-    g.restore();
-
-    // Shadow of the turning block retreats to the gutter.
-    const shadowWidth=width*(.12+.88*Math.max(0,cos));
-    g.save();g.globalAlpha=(1-view)*.48;
-    g.translate(0,-depth);
-    wash(g,shadowWidth,depth,[[0,'#381a0a'],[.8,'#47251088'],[1,'#47251000']]);
+    if(phase>0){
+      const sheetAlpha=smooth(phase/.045);
+      g.globalAlpha=sheetAlpha;
+      leaf(1,width,resultPage.right,focus);
+      // The turning block casts a shadow only on the exposed paper.
+      const shadowWidth=width*(.12+.88*Math.max(0,cos));
+      g.globalAlpha=sheetAlpha*(1-view)*.48;
+      g.translate(0,-W/2);
+      wash(g,shadowWidth,W,[[0,'#381a0a'],[.8,'#47251088'],[1,'#47251000']]);
+    }
     g.restore();
 
     if(cos<0){

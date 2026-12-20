@@ -38,7 +38,17 @@
     librarian_far_03:'もう一度、',librarian_retry_01:'今度こそ、',
     detective_finish_02:'なかなかの', librarian_finish_02:'また挑戦'
   };
+  let titleTimer;
+  function endTitle(){
+    clearTimeout(titleTimer);titleTimer=null;
+    const detective=$('detective');
+    if(detective.dataset.line==='detective_title_01'){
+      detective.querySelector('img').src='assets/faces/detective-0.webp';
+      detective.classList.remove('active');
+    }
+  }
   function say(id,face,aloud=true){
+    if(aloud&&id!=='detective_title_01'&&titleTimer)endTitle();
     const who=id.split('_')[0],speaker=$(who);
     const img=speaker.querySelector('img');
     img.onerror=()=>{img.onerror=null;img.src='assets/faces/'+who+'-0.webp'};
@@ -49,7 +59,13 @@
     speaker.classList.remove('active');
     void speaker.offsetWidth;
     speaker.classList.add('active');
-    if(aloud)Sound.speak(id);
+    if(aloud){
+      Sound.speak(id);
+      if(id==='detective_title_01'){
+        clearTimeout(titleTimer);
+        titleTimer=setTimeout(endTitle,duration(id));
+      }
+    }
   }
   function duration(id){
     const c=cues[id];return c?(c[1]-c[0])*1000+100:1600;
@@ -88,6 +104,7 @@
   }
   $('sound').onclick=()=>{
     const enabled=Sound.toggle();
+    if(!enabled&&titleTimer)endTitle();
     $('sound').setAttribute('aria-pressed',String(enabled));
     if(enabled&&firstTouch)engage();
   };
@@ -192,7 +209,7 @@
   }
   function open(){
     change('opening');drag=null;clearTimeout(afterSpeech);
-    Sound.unlock();Sound.stop();Sound.fx('lock');
+    endTitle();Sound.unlock();Sound.stop();Sound.fx('lock');
     result=Rules.open(round,ratio);
     const {lift,spread,focus,pop,verdict:finish}=Rules.settings.timing;
     const startTime=performance.now(), speed=serial===1?1:.88;
