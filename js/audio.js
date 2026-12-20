@@ -5,16 +5,67 @@ const Sound = (() => {
   const voices=new Audio();
   voices.volume=.82;
   voices.preload='auto';
+  const Context=window.AudioContext||window.webkitAudioContext;
+  const appleMobile=/iPhone|iPad|iPod/.test(navigator.userAgent)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  let player,sessionOwned=false;
+  function mediaSession(active){
+    // Put the synth on the same media channel as the spoken WAVs on iOS.
+    if(!appleMobile||!navigator.audioSession)return false;
+    try{
+      if(active){
+        navigator.audioSession.type='playback';
+        sessionOwned=navigator.audioSession.type==='playback';
+      }else if(sessionOwned){
+        navigator.audioSession.type='auto';
+        sessionOwned=false;
+      }
+    }catch{sessionOwned=false}
+    return sessionOwned;
+  }
+  function connectOutput(){
+    // Older iOS has no Audio Session API. Play the actual mix as media there.
+    if(appleMobile&&!sessionOwned&&ctx.createMediaStreamDestination){
+      try{
+        const stream=ctx.createMediaStreamDestination();
+        player=new Audio();
+        player.setAttribute('playsinline','');
+        player.srcObject=stream.stream;
+        master.connect(stream);
+        return;
+      }catch{player=null}
+    }
+    master.connect(ctx.destination);
+  }
+  function resume(){
+    if(!ctx||!enabled||document.hidden)return;
+    if(!sessionOwned&&!player)mediaSession(true);
+    if(ctx.state==='suspended'||ctx.state==='interrupted'){
+      ctx.resume().catch(()=>{});
+    }
+    if(player?.paused){
+      const output=player;
+      output.play().catch(err=>{
+        if(err.name==='NotAllowedError'||err.name==='AbortError'||output!==player)return;
+        master.disconnect();
+        master.connect(ctx.destination);
+        player=null;
+      });
+    }
+  }
   function unlock(){
-    if(!enabled || !window.AudioContext)return;
+    if(!enabled||!Context||document.hidden)return;
     if(!ctx){
-      ctx=new AudioContext();master=ctx.createGain();master.gain.value=.65;master.connect(ctx.destination);
-      music=ctx.createGain();music.connect(master);
+      mediaSession(true);
+      ctx=new Context();
+      master=ctx.createGain();master.gain.value=.85;
+      connectOutput();
+      music=ctx.createGain();music.gain.value=volume;music.connect(master);
+      resume();
       for(const [k,url] of Object.entries(replacements))fetch(url).then(r=>r.arrayBuffer())
         .then(data=>ctx.decodeAudioData(data)).then(buffer=>{clips[k]=buffer;if(k==='bgm')loop()}).catch(()=>{});
       loop();
-    }
-    if(ctx.state==='suspended')ctx.resume().catch(()=>{});
+    }else resume();
   }
   function playBuffer(buffer,dest,looping=false){
     const source=ctx.createBufferSource();source.buffer=buffer;source.loop=looping;
@@ -120,13 +171,22 @@ const Sound = (() => {
     play();
   }
   function toggle(){
-    enabled=!enabled;if(enabled)unlock();else stop();
-    if(ctx)master.gain.setTargetAtTime(enabled?.65:0,ctx.currentTime,.012);
+    enabled=!enabled;
+    if(enabled)unlock();
+    else{stop();player?.pause();mediaSession(false)}
+    if(ctx)master.gain.setTargetAtTime(enabled?.85:0,ctx.currentTime,.012);
     fx('touch');return enabled;
   }
-  document.addEventListener('visibilitychange',()=>{
-    if(document.hidden){stop();ctx?.suspend().catch(()=>{})}
-    else if(enabled)ctx?.resume().catch(()=>{});
-  });
+  // A touch starting a drag may not be an activation until touchend.
+  for(const event of ['touchend','pointerup','click','keydown']){
+    document.addEventListener(event,resume,{capture:true,passive:true});
+  }
+  function suspend(){
+    stop();player?.pause();ctx?.suspend().catch(()=>{});mediaSession(false);
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',resume);
+  window.addEventListener('focus',resume);
   return {fx,fade,speak,stop,toggle,unlock};
 })();
