@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#dbf7ff">
+<title>司書さんなら一発で開けるよね？</title>
+<meta name="description" content="探偵さんが指定したページを、本の厚みだけで一発で開こう！ 司書さんと挑む、目測勝負のブラウザゲーム。">
+<link rel="canonical" href="https://yawatosho.github.io/one_shot_open/">
+<meta property="og:site_name" content="YAWATOSHO GAMES">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:title" content="司書さんなら一発で開けるよね？">
+<meta property="og:description" content="探偵さんが指定したページを、本の厚みだけで一発で開こう！ 司書さんと挑む、目測勝負のブラウザゲーム。">
+<meta property="og:url" content="https://yawatosho.github.io/one_shot_open/">
+<meta property="og:image" content="https://yawatosho.github.io/one_shot_open/assets/ogp.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="司書さんなら一発で開けるよね？　探偵さんと司書さんの間に青い本。全524ページの本から327ページを開いて！">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="司書さんなら一発で開けるよね？">
+<meta name="twitter:description" content="探偵さんが指定したページを、本の厚みだけで一発で開こう！ 司書さんと挑む、目測勝負のブラウザゲーム。">
+<meta name="twitter:image" content="https://yawatosho.github.io/one_shot_open/assets/ogp.jpg">
+<meta name="twitter:image:alt" content="探偵さんと司書さんが青い本を挟んで、全524ページの本の327ページに挑戦。">
+<link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="favicon-192x192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+<link rel="stylesheet" href="game.css">
+<script>
+// Keep local/offline play and development previews out of the production property.
+if (location.origin === 'https://yawatosho.github.io') {
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function(){ window.dataLayer.push(arguments); };
+  gtag('js', new Date());
+  gtag('config', 'G-J6NS8CCNWN');
+  const tag = document.createElement('script');
+  tag.async = true;
+  tag.src = 'https://www.googletagmanager.com/gtag/js?id=G-J6NS8CCNWN';
+  document.head.appendChild(tag);
+}
+</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <!-- Close gaps in the white lettering before applying the coloured shadows. -->
+ <filter id="ink-small" x="-25%" y="-50%" width="150%" height="200%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="1.85"/>
+  <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 12 -6" result="white"/>
+  <feMerge><feMergeNode in="white"/><feMergeNode in="SourceGraphic"/></feMerge>
+ </filter>
+ <filter id="ink-large" x="-25%" y="-50%" width="150%" height="200%" color-interpolation-filters="sRGB">
+  <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
+  <feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 60 -4"/>
+  <feGaussianBlur stdDeviation="4.1"/>
+  <feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 64 -63" result="white"/>
+  <feMerge><feMergeNode in="white"/><feMergeNode in="SourceGraphic"/></feMerge>
+ </filter>
+ <symbol viewBox="0 0 52 46" id="openBook">
+  <g fill="white" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round" stroke-linecap="round">
+   <path d="M3 14Q14 10 26 18Q38 10 49 14V40Q38 36 26 43Q14 36 3 40Z" fill="#50cdf9"/>
+   <path d="M7 8Q17 7 26 15Q35 7 45 8V34Q35 33 26 40Q17 33 7 34ZM26 15V39"/>
+   <path d="M13 17L19 19M13 24L19 26M39 17L33 19M39 24L33 26" stroke-width="2.3"/>
+  </g>
+ </symbol>
+ <symbol id="star" viewBox="0 0 40 40">
+  <path d="M20 3L25 14L37 15L28 24L30 36L20 30L9 36L11 24L3 15L15 14Z" stroke="#10356c" fill="#ffe335" stroke-width="3" stroke-linejoin="round"/>
+ </symbol>
+</defs></svg>
+<main id="game" data-phase="aim">
+ <div class="sky"></div><div class="paper"></div><div class="dots"></div><div class="rays"></div>
+ <div class="glints" aria-hidden="true"></div>
+ <header>
+  <h1><svg><use href="#openBook"/></svg>司書さんなら<span>一発</span>で開けるよね<span>？</span></h1>
+  <button id="sound" aria-label="サウンド" aria-pressed="true">
+   <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M4 15H10L20 7V33L10 25H4Z" fill="currentColor"/>
+    <path class="on" d="M26 14Q31 20 26 26M31 9Q41 20 31 31"/>
+    <path class="off" d="M26 15L36 25M36 15L26 25"/>
+   </svg>
+  </button>
+ </header>
+ <section id="talk" aria-live="polite">
+  <div id="detective" class="speaker">
+   <div class="portrait"><div><img alt="" draggable="false"></div><b>探偵さん</b></div>
+   <div class="bubble"></div>
+  </div>
+  <div id="librarian" class="speaker">
+   <div class="portrait"><div><img alt="" draggable="false"></div><b>司書さん</b></div>
+   <div class="bubble"></div>
+  </div>
+ </section>
+ <section id="task">
+  <div class="total">全<strong id="total"></strong>ページの本から</div>
+  <div class="target"><strong id="target"></strong><div>ページを<br><em>開いて！</em></div></div>
+  <svg class="star s1"><use href="#star"/></svg><svg class="star s2"><use href="#star"/></svg>
+  <i class="shout"></i><i class="shout flip"></i>
+ </section>
+ <div id="burst"></div>
+ <canvas id="book" aria-hidden="true"></canvas>
+ <div id="edge" tabindex="0" role="group" aria-label="本の小口。タップ、ドラッグ、または上下キーで開く位置を選択"></div>
+ <div id="hint"><svg viewBox="0 0 36 36" fill="white" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.4">
+  <path d="M6 5V28M2 9L6 5L10 9M2 24L6 28L10 24M19 32L12 21Q11 17 15 18L18 21V7Q20 3 23 7V16Q27 15 28 18Q34 18 33 24L31 32Z"/></svg>
+  タップ・ドラッグで位置を決めよう！</div>
+ <div id="goal">目標 <strong></strong> ページ</div>
+ <section id="result" aria-live="polite">
+  <div id="rank"></div><div id="opened"></div>
+  <div id="difference">誤差 <strong></strong> ページ</div>
+ </section>
+ <div id="flash"></div><div id="confetti"></div>
+ <a id="share" target="_blank" rel="noopener noreferrer" aria-label="結果をXで共有（投稿画面を開く）">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M18.9 2H22l-7.1 8.2L23.3 22h-6.6l-5.2-7.1L5.3 22H2.2l7.9-9L2 2h6.8l4.7 6.5zM17.8 20h1.9L7.8 3.9h-2z"/></svg>で共有
+ </a>
+ <button id="action"><svg><use href="#openBook"/></svg><span>ここで開く！</span></button>
+ <footer aria-label="クレジット">
+  <a href="https://yawatosho.hateblo.jp/" target="_blank" rel="noopener">やわらか図書館学</a>
+  <span aria-hidden="true">◆</span>
+  <a href="https://yawatosho.github.io/" target="_blank" rel="noopener" lang="en">YAWATOSHO GAMES</a>
+ </footer>
+</main>
+<script src="js/rules.js"></script><script src="js/book.js"></script>
+<script src="js/dialogue.js"></script><script src="js/cues.js"></script><script src="js/audio.js"></script><script src="js/game.js"></script>
+</body></html>
